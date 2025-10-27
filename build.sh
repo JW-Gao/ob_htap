@@ -181,4 +181,5 @@ main "$@"
 # cmake .. -DCMAKE_BUILD_TYPE=Debug -DDEBUG=ON -DCONCURRENCY=ON -DWITH_UNIT_TESTS=ON -DWITH_BENCHMARK=ON -DENABLE_ASAN=OFF -DWITH_MEMTRACER=ON 
 
 
-# sysbench ./miniob_insert.lua --threads=24 --tables=2 --table-size=100000 --report-interval=1 --time=60 --db-driver=mysql --mysql-host=127.0.0.1 --mysql-port=6789 prepare
+# sysbench ./miniob_insert.lua --threads=10 --tables=1 --table-size=10000 --report-interval=1 --time=60 --db-driver=mysql --mysql-host=127.0.0.1 --mysql-port=6789 prepare
+# sysbench ./miniob_select.lua --threads=10 --tables=1 --table-size=10000 --report-interval=1 --time=60 --db-driver=mysql --mysql-host=127.0.0.1 --mysql-port=6789 prepare

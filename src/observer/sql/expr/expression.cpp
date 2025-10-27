@@ -258,7 +258,21 @@ RC ComparisonExpr::try_get_value(Value &cell) const
 
   return RC::INVALID_ARGUMENT;
 }
-
+RC ComparisonExpr::try_get_single_cond(Value &value) const {
+  ProjectTuple tuple;
+  RC rc = RC::SUCCESS;
+  if (right_->type() == ExprType::VALUE) {
+    right_->get_value(tuple, value);
+    return rc;
+  }
+  if (left_->type() == ExprType::VALUE) {
+    left_->get_value(tuple, value);
+    return rc;
+  }
+  // right_->get_value(tuple, value);
+  value = Value(1);
+  return RC::SUCCESS;
+}
 RC ComparisonExpr::get_value(const Tuple &tuple, Value &value) const
 {
   Value left_value;
@@ -402,6 +416,26 @@ RC ConjunctionExpr::get_value(const Tuple &tuple, Value &value) const
 
   bool default_value = (conjunction_type_ == Type::AND);
   value.set_boolean(default_value);
+  return rc;
+}
+
+RC ConjunctionExpr::get_right_value_by_key_spec(Value &value) {
+  RC rc = RC::SUCCESS;
+  if (children_.empty()) {
+    return rc;
+  }
+  if (children_.size() > 1 || children_[0]->type() != ExprType::COMPARISON) {
+    value = Value(1);
+    return rc;
+  }
+
+  
+  Expression *expr = children_[0].get();
+  ComparisonExpr *comp_expr = dynamic_cast<ComparisonExpr *>(expr);
+  if (comp_expr == nullptr) {
+    value = Value(1);
+  }
+  rc = comp_expr->try_get_single_cond(value);
   return rc;
 }
 

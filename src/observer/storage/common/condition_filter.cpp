@@ -39,6 +39,7 @@ DefaultConditionFilter::~DefaultConditionFilter() {}
 
 RC DefaultConditionFilter::init(const ConDesc &left, const ConDesc &right, AttrType attr_type, CompOp comp_op)
 {
+  LOG_INFO("zrk, default condit");
   if (attr_type <= AttrType::UNDEFINED || attr_type >= AttrType::MAXTYPE) {
     LOG_ERROR("Invalid condition with unsupported attribute type: %d", attr_type);
     return RC::INVALID_ARGUMENT;
@@ -169,6 +170,7 @@ CompositeConditionFilter::~CompositeConditionFilter()
 
 RC CompositeConditionFilter::init(const ConditionFilter *filters[], int filter_num, bool own_memory)
 {
+  LOG_INFO("zrk, Composite Condition Filter");
   filters_      = filters;
   filter_num_   = filter_num;
   memory_owner_ = own_memory;

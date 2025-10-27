@@ -13,7 +13,10 @@ See the Mulan PSL v2 for more details. */
 //
 #include "storage/record/record_manager.h"
 #include "common/log/log.h"
+#include "common/value.h"
+#include "sql/expr/expression.h"
 #include "storage/common/condition_filter.h"
+#include "storage/default/default_handler.h"
 #include "storage/trx/trx.h"
 #include "storage/clog/log_handler.h"
 
@@ -719,27 +722,30 @@ RC RecordFileHandler::visit_record(const RID &rid, function<bool(Record &)> upda
 RecordFileScanner::~RecordFileScanner() { close_scan(); }
 
 RC RecordFileScanner::open_scan(Table *table, DiskBufferPool &buffer_pool, Trx *trx, LogHandler &log_handler,
-    ReadWriteMode mode, ConditionFilter *condition_filter)
+    ReadWriteMode mode, ConditionFilter *condition_filter, Expression *expr)
 {
   close_scan();
 
   table_            = table;
-  disk_buffer_pool_ = &buffer_pool;
-  trx_              = trx;
-  log_handler_      = &log_handler;
-  rw_mode_          = mode;
+  expr_ = expr;
+  // disk_buffer_pool_ = &buffer_pool;
+  // trx_              = trx;
+  // log_handler_      = &log_handler;
+  // rw_mode_          = mode;
 
-  RC rc = bp_iterator_.init(buffer_pool, 1);
+
+  RC rc = RC::SUCCESS;
+  // RC rc = bp_iterator_.init(buffer_pool, 1);
   if (rc != RC::SUCCESS) {
     LOG_WARN("failed to init bp iterator. rc=%d:%s", rc, strrc(rc));
     return rc;
   }
   condition_filter_ = condition_filter;
-  if (table == nullptr || table->table_meta().storage_format() == StorageFormat::ROW_FORMAT) {
-    record_page_handler_ = new RowRecordPageHandler();
-  } else {
-    record_page_handler_ = new PaxRecordPageHandler();
-  }
+  // if (table == nullptr || table->table_meta().storage_format() == StorageFormat::ROW_FORMAT) {
+  //   record_page_handler_ = new RowRecordPageHandler();
+  // } else {
+  //   record_page_handler_ = new PaxRecordPageHandler();
+  // }
 
   return rc;
 }
@@ -752,42 +758,74 @@ RC RecordFileScanner::open_scan(Table *table, DiskBufferPool &buffer_pool, Trx *
  */
 RC RecordFileScanner::fetch_next_record()
 {
-  RC rc = RC::SUCCESS;
-  if (record_page_iterator_.is_valid()) {
-    // 当前页面还是有效的，尝试看一下是否有有效记录
-    rc = fetch_next_record_in_page();
-    if (rc == RC::SUCCESS || rc != RC::RECORD_EOF) {
-      // 有有效记录：RC::SUCCESS
-      // 或者出现了错误，rc != (RC::SUCCESS or RC::RECORD_EOF)
-      // RECORD_EOF 表示当前页面已经遍历完了
-      return rc;
-    }
+  if (fetched_.load() == true) {
+
+    return RC::RECORD_EOF;
   }
+  RC rc = RC::SUCCESS;
+  // RC rc = RC::SUCCESS;
+  // if (record_page_iterator_.is_valid()) {
+  //   // 当前页面还是有效的，尝试看一下是否有有效记录
+  //   rc = fetch_next_record_in_page();
+  //   if (rc == RC::SUCCESS || rc != RC::RECORD_EOF) {
+  //     // 有有效记录：RC::SUCCESS
+  //     // 或者出现了错误，rc != (RC::SUCCESS or RC::RECORD_EOF)
+  //     // RECORD_EOF 表示当前页面已经遍历完了
+  //     return rc;
+  //   }
+  // }
 
   // 上个页面遍历完了，或者还没有开始遍历某个页面，那么就从一个新的页面开始遍历查找
-  while (bp_iterator_.has_next()) {
-    PageNum page_num = bp_iterator_.next();
-    record_page_handler_->cleanup();
-    rc = record_page_handler_->init(*disk_buffer_pool_, *log_handler_, page_num, rw_mode_);
-    if (OB_FAIL(rc)) {
-      LOG_WARN("failed to init record page handler. page_num=%d, rc=%s", page_num, strrc(rc));
-      return rc;
-    }
+  // while (bp_iterator_.has_next()) {
+  //   PageNum page_num = bp_iterator_.next();
+  //   record_page_handler_->cleanup();
+  //   rc = record_page_handler_->init(*disk_buffer_pool_, *log_handler_, page_num, rw_mode_);
+  //   if (OB_FAIL(rc)) {
+  //     LOG_WARN("failed to init record page handler. page_num=%d, rc=%s", page_num, strrc(rc));
+  //     return rc;
+  //   }
 
-    record_page_iterator_.init(record_page_handler_);
-    rc = fetch_next_record_in_page();
-    if (rc == RC::SUCCESS || rc != RC::RECORD_EOF) {
-      // 有有效记录：RC::SUCCESS
-      // 或者出现了错误，rc != (RC::SUCCESS or RC::RECORD_EOF)
-      // RECORD_EOF 表示当前页面已经遍历完了
-      return rc;
-    }
-  }
+  //   record_page_iterator_.init(record_page_handler_);
+  //   rc = fetch_next_record_in_page();
+  //   if (rc == RC::SUCCESS || rc != RC::RECORD_EOF) {
+  //     // 有有效记录：RC::SUCCESS
+  //     // 或者出现了错误，rc != (RC::SUCCESS or RC::RECORD_EOF)
+  //     // RECORD_EOF 表示当前页面已经遍历完了
+  //     return rc;
+  //   }
+  // }
 
   // 所有的页面都遍历完了，没有数据了
-  next_record_.rid().slot_num = -1;
-  record_page_handler_->cleanup();
-  return RC::RECORD_EOF;
+  // next_record_.rid().slot_num = -1;
+  // record_page_handler_->cleanup();
+  // return RC::RECORD_EOF;
+  // DefaultConditionFilter *filter = static_cast<DefaultConditionFilter *>(condition_filter_);
+  // auto cond_val = filter->right().value.get_int();
+  // Record record;
+  Expression *expr = expr_;
+  ConjunctionExpr *conj_expr = dynamic_cast<ConjunctionExpr *>(expr);
+  
+  int cond_val = 1;
+
+  if (conj_expr != nullptr) {
+    Value value;
+    rc = conj_expr->get_right_value_by_key_spec(value);
+    cond_val = value.get_int();
+  }
+  std::string key = table_->encode_key_by_primary(cond_val);
+  std::unique_ptr<std::vector<char>> data = table_->get_record_by_key(key);
+  if (data == nullptr) {
+    return RC::RECORD_EOF;
+  }
+  // size_t data_len = data->size();
+  // LOG_DEBUG("zrkdbg, size = %llu", data_len);
+  auto &vdata = *data;
+  size_t data_len = vdata.size();
+  
+  next_record_.copy_data(data->data(), data_len);
+
+  fetched_.store(true);
+  return rc;
 }
 
 /**
@@ -796,6 +834,7 @@ RC RecordFileScanner::fetch_next_record()
 RC RecordFileScanner::fetch_next_record_in_page()
 {
   RC rc = RC::SUCCESS;
+  return rc;
   while (record_page_iterator_.has_next()) {
     rc = record_page_iterator_.next(next_record_);
     if (rc != RC::SUCCESS) {

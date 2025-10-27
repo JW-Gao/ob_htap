@@ -475,6 +475,7 @@ int Value::get_int() const
       }
     }
     case AttrType::INTS: {
+      LOG_DEBUG("zrk, INTS");
       return value_.int_value_;
     }
     case AttrType::DATES: {

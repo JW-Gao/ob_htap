@@ -14,9 +14,13 @@ See the Mulan PSL v2 for more details. */
 
 #include "sql/operator/predicate_physical_operator.h"
 #include "common/log/log.h"
+#include "sql/operator/physical_operator.h"
+#include "sql/operator/table_scan_physical_operator.h"
 #include "sql/stmt/filter_stmt.h"
+#include "storage/common/condition_filter.h"
 #include "storage/field/field.h"
 #include "storage/record/record.h"
+#include "storage/table/table.h"
 
 PredicatePhysicalOperator::PredicatePhysicalOperator(std::unique_ptr<Expression> expr) : expression_(std::move(expr))
 {
@@ -29,8 +33,20 @@ RC PredicatePhysicalOperator::open(Trx *trx)
     LOG_WARN("predicate operator must has one child");
     return RC::INTERNAL;
   }
-
-  return children_[0]->open(trx);
+  RC rc = RC::SUCCESS;
+  
+  
+  PhysicalOperator *oper = children_[0].get();
+  TableScanPhysicalOperator *table_oper = dynamic_cast<TableScanPhysicalOperator *>(oper);
+  if (table_oper != nullptr) {
+    std::vector<std::unique_ptr<Expression>> exprs;
+    exprs.push_back(std::move(expression_));
+    // 在这里把谓词下推给TableScanPhysicalOperator
+    table_oper->set_predicates(std::move(exprs));
+  }
+  
+  rc = children_[0]->open(trx);
+  return rc;
 }
 
 RC PredicatePhysicalOperator::next()
@@ -45,16 +61,17 @@ RC PredicatePhysicalOperator::next()
       LOG_WARN("failed to get tuple from operator");
       break;
     }
+    return rc;
+    // 不需要prediacte作判断，谓词下推
+    // Value value;
+    // rc = expression_->get_value(*tuple, value);
+    // if (rc != RC::SUCCESS) {
+    //   return rc;
+    // }
 
-    Value value;
-    rc = expression_->get_value(*tuple, value);
-    if (rc != RC::SUCCESS) {
-      return rc;
-    }
-
-    if (value.get_boolean()) {
-      return rc;
-    }
+    // if (value.get_boolean()) {
+    //   return rc;
+    // }
   }
   return rc;
 }

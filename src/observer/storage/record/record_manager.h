@@ -16,11 +16,13 @@ See the Mulan PSL v2 for more details. */
 
 #include "common/lang/bitmap.h"
 #include "common/lang/sstream.h"
+#include "sql/expr/expression.h"
 #include "storage/buffer/disk_buffer_pool.h"
 #include "storage/common/chunk.h"
 #include "storage/record/record.h"
 #include "storage/record/record_log.h"
 #include "common/types.h"
+#include <memory>
 
 class LogHandler;
 class ConditionFilter;
@@ -439,7 +441,7 @@ public:
    * @param condition_filter 做一些初步过滤操作
    */
   RC open_scan(Table *table, DiskBufferPool &buffer_pool, Trx *trx, LogHandler &log_handler, ReadWriteMode mode,
-      ConditionFilter *condition_filter);
+      ConditionFilter *condition_filter, Expression *expr = nullptr);
 
   /**
    * @brief 关闭一个文件扫描，释放相应的资源
@@ -480,6 +482,8 @@ private:
   RecordPageHandler *record_page_handler_ = nullptr;  ///< 处理文件某页面的记录
   RecordPageIterator record_page_iterator_;           ///< 遍历某个页面上的所有record
   Record             next_record_;                    ///< 获取的记录放在这里缓存起来
+  std::atomic<bool> fetched_{false};
+  Expression *expr_;
 };
 
 /**

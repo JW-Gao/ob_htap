@@ -335,7 +335,7 @@ public:
    * 在优化的时候，可能会使用到
    */
   RC try_get_value(Value &value) const override;
-
+  RC try_get_single_cond(Value &value) const;
   /**
    * compare the two tuple cells
    * @param value the result of comparison
@@ -377,7 +377,7 @@ public:
   Type conjunction_type() const { return conjunction_type_; }
 
   std::vector<std::unique_ptr<Expression>> &children() { return children_; }
-
+  RC get_right_value_by_key_spec(Value &value);
 private:
   Type                                     conjunction_type_;
   std::vector<std::unique_ptr<Expression>> children_;

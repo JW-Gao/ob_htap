@@ -369,6 +369,12 @@ RC Table::get_record(const RID &rid, Record &record)
   return rc;
 }
 
+std::unique_ptr<std::vector<char>> Table::get_record_by_key(const std::string &key) {
+  std::unique_ptr<std::vector<char>> ret = db_->get_storage_engine()->get(key);
+  return ret;
+}
+
+
 RC Table::recover_insert_record(Record &record)
 {
   if (is_view()) {
@@ -498,12 +504,23 @@ RC Table::make_record(int value_num, const Value *values, Record &record)
 
 
 std::string Table::record_encode_key(int table_id, Record &record) {
-  string key_ret = string("t") + std::to_string(table_id) + "_r";
+  // record 编码格式, "t{table_id}_r{primary_key}"
+  std::string key_ret = std::string("t") + std::to_string(table_id) + "_r";
   const char *data_beg = record.data();
-  int field0_len = table_meta_.field(0)->len();
-  key_ret += std::string(data_beg, field0_len);
+  // int field0_len = table_meta_.field(0)->len();
+  auto offset = table_meta_.field(0)->offset();
+  int p_key = *(const int*)(data_beg + offset);
+  key_ret += std::to_string(p_key);
+  // LOG_INFO("zrk, the encoded key string is %s", key_ret.c_str());
   return key_ret;
   // std::to_string()
+}
+
+std::string Table::encode_key_by_primary(int key) {
+  LOG_INFO("zrk, encode by key");
+  std::string key_ret = std::string("t") + std::to_string(table_id()) + "_r" + std::to_string(key);
+
+  return key_ret;
 }
 
 RC Table::set_value_to_record(char *record_data, const Value &value, const FieldMeta *field, const int record_len)
@@ -592,13 +609,15 @@ RC Table::init_vector_handler(const char *base_dir) {
   return rc;
 }
 
-RC Table::get_record_scanner(RecordFileScanner &scanner, Trx *trx, ReadWriteMode mode)
+RC Table::get_record_scanner(RecordFileScanner &scanner, 
+  Trx *trx, ReadWriteMode mode, Expression *expr)
 {
   if (is_view()) {
     std::cout << "can not be called by view" << std::endl;
     return RC::ERROR;
   }
-  RC rc = scanner.open_scan(this, *data_buffer_pool_, trx, db_->log_handler(), mode, nullptr);
+  RC rc = scanner.open_scan(this, *data_buffer_pool_, 
+    trx, db_->log_handler(), mode, nullptr, expr);
   if (rc != RC::SUCCESS) {
     LOG_ERROR("failed to open scanner. rc=%s", strrc(rc));
   }

@@ -15,6 +15,7 @@ See the Mulan PSL v2 for more details. */
 #pragma once
 
 
+#include "common/value.h"
 #include "storage/table/table_meta.h"
 #include "common/types.h"
 #include "common/lang/span.h"
@@ -87,6 +88,8 @@ public:
    */
   std::string record_encode_key(int table_id, Record &record);
 
+  std::string encode_key_by_primary(int key);
+
   /**
    * @brief 在当前的表中插入一条记录
    * @details 在表文件和索引中插入关联数据。这里只管在表中插入数据，不关心事务相关操作。
@@ -106,7 +109,7 @@ public:
   RC create_index(Trx *trx, std::vector<const FieldMeta *> field_meta, const char *index_name, int unique,
       string dis_type_, int lists_, int probes_);
 
-  RC get_record_scanner(RecordFileScanner &scanner, Trx *trx, ReadWriteMode mode);
+  RC get_record_scanner(RecordFileScanner &scanner, Trx *trx, ReadWriteMode mode, Expression *expr = nullptr);
 
   RC get_chunk_scanner(ChunkFileScanner &scanner, Trx *trx, ReadWriteMode mode);
 
@@ -124,6 +127,7 @@ public:
    */
   RC visit_record(const RID &rid, function<bool(Record &)> visitor);
 
+  std::unique_ptr<std::vector<char>> get_record_by_key(const std::string &key);
 public:
   int32_t     table_id() const { return table_meta_.table_id(); }
   const char *name() const;

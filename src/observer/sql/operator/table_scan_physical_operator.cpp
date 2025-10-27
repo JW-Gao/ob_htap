@@ -14,6 +14,7 @@ See the Mulan PSL v2 for more details. */
 
 #include "sql/operator/table_scan_physical_operator.h"
 #include "event/sql_debug.h"
+#include "sql/expr/expression.h"
 #include "sql/expr/tuple.h"
 #include "storage/record/record.h"
 #include "storage/table/table.h"
@@ -22,7 +23,12 @@ using namespace std;
 
 RC TableScanPhysicalOperator::open(Trx *trx)
 {
-  RC rc = table_->get_record_scanner(record_scanner_, trx, mode_);
+  // 如果TableScanPhysicalOperator的predicate是有用的话，那么可以把谓词查询交给blp-kv
+  Expression *expr = nullptr;
+  if (!predicates_.empty()) {
+    expr = predicates_[0].get();
+  }
+  RC rc = table_->get_record_scanner(record_scanner_, trx, mode_, expr);
   if (rc == RC::SUCCESS) {
     tuple_.set_schema(table_, table_->table_meta().field_metas(),table_alias_);
   }
@@ -34,16 +40,16 @@ RC TableScanPhysicalOperator::next()
 {
   RC rc = RC::SUCCESS;
 
-  bool filter_result = false;
+  bool filter_result = true;
   while (OB_SUCC(rc = record_scanner_.next(current_record_))) {
-    LOG_TRACE("got a record. rid=%s", current_record_.rid().to_string().c_str());
+    // LOG_TRACE("got a record. rid=%s", current_record_.rid().to_string().c_str());
 
     tuple_.set_record(&current_record_);
-    rc = filter(tuple_, filter_result);
-    if (rc != RC::SUCCESS) {
-      LOG_TRACE("record filtered failed=%s", strrc(rc));
-      return rc;
-    }
+    // rc = filter(tuple_, filter_result);
+    // if (rc != RC::SUCCESS) {
+    //   LOG_TRACE("record filtered failed=%s", strrc(rc));
+    //   return rc;
+    // }
 
     if (filter_result) {
       sql_debug("get a tuple: %s", tuple_.to_string().c_str());
